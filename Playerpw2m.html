@@ -25,7 +25,7 @@
 .themes button{width:clamp(1.12rem,4.6vw,1.45rem);height:clamp(1.12rem,4.6vw,1.45rem);border:1px solid #ffffff75;border-radius:4px;padding:0;background:var(--swatch)}
 .themes button[aria-pressed="true"]{outline:2px solid var(--ink);outline-offset:2px}
 .themes button[data-theme="blue"]{--swatch:#5089c7}.themes button[data-theme="gray"]{--swatch:#8e99a4}.themes button[data-theme="black"]{--swatch:#080808}.themes button[data-theme="red"]{--swatch:#cc4d59}.themes button[data-theme="green"]{--swatch:#a9ca57}.themes button[data-theme="purple"]{--swatch:#9d69ce}.themes button[data-theme="brown"]{--swatch:#a47555}
-#music-lock{width:min(92vw,25rem);padding:1.2rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px}#music-lock::backdrop{background:#000a}#music-lock h2{margin:0 0 .8rem}#music-lock label{display:block;margin-bottom:.3rem}#music-code{width:100%;padding:.6rem;background:var(--control);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit}#music-lock-status{min-height:1.3em;color:var(--muted)}#music-lock .actions{justify-content:flex-end}
+#music-lock,#rename-track{width:min(92vw,25rem);padding:1.2rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px}#music-lock::backdrop,#rename-track::backdrop{background:#000a}#music-lock h2,#rename-track h2{margin:0 0 .8rem}#music-lock label,#rename-track label{display:block;margin-bottom:.3rem}#music-code,#track-title{width:100%;padding:.6rem;background:var(--control);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit}#music-lock-status,#rename-track-status{min-height:1.3em;color:var(--muted)}#music-lock .actions,#rename-track .actions{justify-content:flex-end}
 </style>
 </head>
 <body>
@@ -90,6 +90,18 @@
 <input id="import-file" type="file" accept=".html,text/html" hidden>
 </section><input id="files" type="file" accept=".mp3,audio/mpeg" multiple hidden>
 </main>
+<dialog id="rename-track" aria-labelledby="rename-track-title">
+<form id="rename-track-form">
+<h2 id="rename-track-title">Renomear faixa</h2>
+<label for="track-title">Nome na playlist</label>
+<input id="track-title" type="text" maxlength="240" required>
+<p id="rename-track-status" role="alert"></p>
+<div class="actions">
+<button id="rename-track-cancel" type="button" aria-label="Cancelar" title="Cancelar">×</button>
+<button class="primary" type="submit" aria-label="Salvar nome" title="Salvar nome">✓</button>
+</div>
+</form>
+</dialog>
 <dialog id="music-lock" aria-labelledby="music-lock-title">
 <form id="music-lock-form">
 <h2 id="music-lock-title">Inserir músicas</h2>
@@ -342,6 +354,42 @@ const button = (label, title, action, className = 'icon') => {
   control.onclick = action;
   return control;
 };
+let renameTarget;
+function renameTrack(track) {
+  renameTarget = {track, tracks};
+  $('track-title').value = track.name;
+  $('rename-track-status').textContent = '';
+  $('rename-track').showModal();
+  $('track-title').focus();
+  $('track-title').select();
+}
+$('rename-track-cancel').onclick = () => $('rename-track').close();
+$('rename-track').onclose = () => { renameTarget = undefined; };
+$('rename-track-form').onsubmit = event => {
+  event.preventDefault();
+  const name = $('track-title').value.trim();
+  if (!name) {
+    $('rename-track-status').textContent = 'Digite um nome para a faixa.';
+    return;
+  }
+  if (!renameTarget || renameTarget.tracks !== tracks) {
+    $('rename-track').close();
+    return;
+  }
+  const index = tracks.indexOf(renameTarget.track);
+  if (index < 0) {
+    $('rename-track').close();
+    return;
+  }
+  const original = tracks[index];
+  const renamed = {...original, name};
+  tracks[index] = renamed;
+  if (current === original) current = renamed;
+  $('rename-track').close();
+  render();
+  $('list').children[index].querySelector('[data-rename]').focus();
+  saveLibrary();
+};
 function render() {
   $('count').textContent = tracks.length === 1 ? '1 faixa' : tracks.length + ' faixas';
   $('save').disabled = !tracks.length || exporting;
@@ -357,7 +405,9 @@ function render() {
     const down = button('↓', 'Descer ' + track.name, () => move(index, 1), 'icon order');
     up.disabled = index === 0;
     down.disabled = index === tracks.length - 1;
-    row.append(play, up, down, button('×', 'Remover ' + track.name, () => {
+    const rename = button('✎', 'Renomear ' + track.name, () => renameTrack(track));
+    rename.setAttribute('data-rename', '');
+    row.append(play, up, down, rename, button('×', 'Remover ' + track.name, () => {
       tracks.splice(index, 1);
       if (track === current) select(null);
       refreshPlaylists();
@@ -457,7 +507,7 @@ function addMarked(createPlaylist = false) {
   }
   const playlist = playlists[index];
   if (!playlist) return;
-  const additions = selection.filter(track => !playlist.tracks.includes(track));
+  const additions = selection.filter(track => !playlist.tracks.some(saved => saved.file === track.file));
   playlist.tracks.push(...additions);
   marked.clear();
   if (index !== activeList) openPlaylist(index);
@@ -636,6 +686,8 @@ startLibrary();
 </script>
 </body>
 </html>
+
+
 
 
 
