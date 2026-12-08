@@ -28,6 +28,11 @@
 #music-lock{width:min(92vw,25rem);padding:1.2rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px}#music-lock::backdrop{background:#000a}#music-lock h2,#rename-track h2{margin:0 0 .8rem}#music-lock label,#rename-track label{display:block;margin-bottom:.3rem}#music-code,#track-title{width:100%;padding:.6rem;background:var(--control);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit}#music-lock-status,#rename-track-status{min-height:1.3em;color:var(--muted)}#music-lock .actions,#rename-track .actions{justify-content:flex-end}
 #rename-track[hidden]{display:none}.rename-editor{width:100%;padding:.75rem;background:var(--hero);border:1px solid var(--line);border-radius:12px}.rename-editor form{width:100%}.rename-editor h2{font-size:1.05rem}.rename-editor [role="alert"]:empty{display:none}.rename-editor .actions{margin-top:.55rem}#list .rename-row{display:list-item}#list [data-rename]{flex:0 0 2.65rem;min-height:2.65rem;padding:0;color:var(--lime);font-size:1.25rem;font-family:"Segoe UI Symbol",Arial,sans-serif}#track-title{font-size:1rem;scroll-margin-block:9rem 2rem}
 @media(max-width:600px){#list>li:not(.rename-row){flex-wrap:wrap}#list .track{flex:1 0 100%}#list .icon{min-width:2.65rem;min-height:2.65rem}#list [data-rename]{order:1}#list .order{order:2}#list .icon:last-child{order:3}}
+#save{display:inline-flex;gap:.5rem;align-items:center;padding:.6rem .9rem;font-size:.95rem;line-height:1.2}#save span{font-size:1.25rem}
+#share-menu{width:min(92vw,30rem);padding:1.2rem;background:var(--panel);color:var(--ink);border:1px solid var(--line);border-radius:16px}
+#share-menu::backdrop{background:#000a}#share-menu h2{font-size:1.2rem;margin:0}#share-menu label{display:block;font-size:.9rem;margin:.85rem 0 .3rem}
+#share-link{width:100%;padding:.6rem;background:var(--control);color:var(--ink);border:1px solid var(--line);border-radius:8px;font:inherit}
+#share-menu p{font-size:.9rem;margin:.55rem 0 .7rem}#share-menu p:empty{display:none}.share-options{display:flex;gap:.45rem;flex-wrap:wrap}
 </style>
 </head>
 <body>
@@ -42,7 +47,7 @@
 </div></header>
 <main>
 <section class="hero">
-<div><h1>Player MP3</h1><p>Escolha as faixas para montar suas playlists.</p><div class="actions"><a href="#library-title" class="library-link" aria-label="Ver playlists salvas" title="Ver playlists salvas"><span aria-hidden="true">☷</span></a><button id="save" disabled aria-label="Baixar playlist offline" title="Baixar playlist offline"><span aria-hidden="true">⇩</span></button></div></div>
+<div><h1>Player MP3</h1><p>Escolha as faixas para montar suas playlists.</p><div class="actions"><a href="#library-title" class="library-link" aria-label="Ver playlists salvas" title="Ver playlists salvas"><span aria-hidden="true">☷</span></a><button class="primary" id="save" disabled><span aria-hidden="true">↗</span> Compartilhar playlist</button></div></div>
 
 </section>
 <section class="player" aria-label="Reprodução"><div class="playing"><strong id="now">Nenhuma faixa selecionada</strong><span id="preview-label" hidden>Prévia de 20 segundos</span></div><button class="icon" id="prev" title="Faixa anterior" aria-label="Faixa anterior" disabled>⏮</button><button class="icon" id="next" title="Próxima faixa" aria-label="Próxima faixa" disabled>⏭</button><audio id="audio" controls preload="metadata"></audio>
@@ -92,6 +97,18 @@
 <input id="import-file" type="file" accept=".html,text/html" hidden>
 </section><input id="files" type="file" accept=".mp3,audio/mpeg" multiple hidden>
 </main>
+<dialog id="share-menu" aria-labelledby="share-title">
+<div class="toolbar"><h2 id="share-title">Compartilhar playlist</h2><button id="share-close" type="button" aria-label="Fechar" title="Fechar">×</button></div>
+<label for="share-link">Link do arquivo da playlist, se já estiver online</label>
+<input id="share-link" type="url" placeholder="https://" autocomplete="off" spellcheck="false">
+<p class="muted">Para compartilhar por link, cole o endereço do HTML exportado.</p>
+<div class="share-options">
+<button id="share-whatsapp" type="button"><span aria-hidden="true">◉</span> WhatsApp</button>
+<button id="share-instagram" type="button"><span aria-hidden="true">◎</span> Instagram</button>
+<button id="share-download" type="button" disabled><span aria-hidden="true">⇩</span> Baixar HTML</button>
+</div>
+<p id="share-status" role="status"></p>
+</dialog>
 <section id="rename-track" class="rename-editor" aria-labelledby="rename-track-title" hidden>
 <form id="rename-track-form">
 <h2 id="rename-track-title">Renomear faixa</h2>
@@ -294,7 +311,7 @@ $('reset-sound').onclick = () => {
 audio.addEventListener('play', activateSound);
 audio.addEventListener('pointerdown', activateSound);
 audio.addEventListener('keydown', activateSound);
-let tracks = [], current = null, playingUrl = null, exporting = false, preview = false;
+let tracks = [], current = null, playingUrl = null, preview = false;
 let catalog = [];
 const marked = new Set();
 let activeList = 0;
@@ -403,7 +420,7 @@ $('rename-track-form').onsubmit = event => {
 function render() {
   if (renameTarget) closeRename(false);
   $('count').textContent = tracks.length === 1 ? '1 faixa' : tracks.length + ' faixas';
-  $('save').disabled = !tracks.length || exporting;
+  $('save').disabled = !tracks.length;
   const activeIndex = tracks.indexOf(current);
   $('prev').disabled = activeIndex <= 0;
   $('next').disabled = activeIndex < 0 || activeIndex >= tracks.length - 1;
@@ -543,37 +560,127 @@ const toData = file => new Promise((resolve, reject) => {
   reader.onerror = () => reject(reader.error);
   reader.readAsDataURL(file);
 });
-async function exportPlaylist() {
+const shareMenu = $('share-menu');
+let shareFile;
+let shareRevision = 0;
+const shareNote = message => { $('share-status').textContent = message; };
+
+async function makePlaylistFile(name, snapshot) {
+  const data = {name, tracks: []};
+  for (const track of snapshot) {
+    data.tracks.push({name: track.name, data: track.data ?? await toData(track.file)});
+  }
+  const json = JSON.stringify(data).replaceAll('<', '\\u003c');
+  const start = template.indexOf('>', template.indexOf('<script type="application/json" id="playlist-data"')) + 1;
+  const end = template.indexOf('</scr' + 'ipt>', start);
+  const filename = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') + '.html';
+  return new File(['<!doctype html>\n', template.slice(0, start), json, template.slice(end)], filename, {type:'text/html'});
+}
+
+async function openShareMenu() {
+  if (!tracks.length) return;
   const name = $('name').value.trim() || 'Minha playlist';
-  const snapshot = tracks.slice();
-  exporting = true;
-  render();
-  note('Preparando a playlist com os arquivos MP3…');
+  const revision = ++shareRevision;
+  shareFile = undefined;
+  $('share-download').disabled = true;
+  shareNote('Preparando o arquivo HTML com as músicas…');
+  shareMenu.showModal();
   try {
-    const data = {name, tracks: []};
-    for (const track of snapshot) {
-      data.tracks.push({name: track.name, data: track.data ?? await toData(track.file)});
-    }
-    const json = JSON.stringify(data).replaceAll('<', '\\u003c');
-    const start = template.indexOf('>', template.indexOf('<script type="application/json" id="playlist-data"')) + 1;
-    const end = template.indexOf('</scr' + 'ipt>', start);
-    const file = new Blob(['<!doctype html>\n', template.slice(0, start), json, template.slice(end)], {type:'text/html;charset=utf-8'});
-    const url = URL.createObjectURL(file);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = name.replace(/[<>:"/\\|?*\x00-\x1f]/g, '_') + '.html';
-    document.body.append(link);
-    link.click();
-    link.remove();
-    setTimeout(() => URL.revokeObjectURL(url), 60000);
-    note('Abra o HTML baixado no navegador para ouvir offline.');
+    const file = await makePlaylistFile(name, tracks.slice());
+    if (revision !== shareRevision) return;
+    shareFile = file;
+    $('share-download').disabled = false;
+    shareNote('');
   } catch {
-    note('Falha ao preparar o download. Tente novamente com menos faixas.');
-  } finally {
-    exporting = false;
-    render();
+    if (revision === shareRevision) shareNote('Falha ao preparar o HTML. Tente novamente com menos faixas.');
   }
 }
+
+function downloadPlaylist(file) {
+  const url = URL.createObjectURL(file);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = file.name;
+  document.body.append(link);
+  link.click();
+  link.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 60000);
+}
+
+function externalShareUrl(input) {
+  if (!input) return '';
+  try {
+    const url = new URL(input);
+    if (['https:', 'http:'].includes(url.protocol) && !url.username && !url.password) return url.href;
+  } catch {}
+  shareNote('Informe um link válido que comece com https:// ou http://.');
+  return null;
+}
+
+async function shareVia(platform) {
+  const input = $('share-link');
+  const url = externalShareUrl(input.value.trim());
+  if (url === null) return;
+  const whatsapp = platform === 'WhatsApp';
+  const instagram = 'https://www.instagram.com/direct/inbox/';
+  const name = $('name').value.trim() || 'Minha playlist';
+  if (url) {
+    if (whatsapp) {
+      window.open('https://wa.me/?text=' + encodeURIComponent(name + '\n' + url), '_blank', 'noopener,noreferrer');
+      shareNote('Escolha a conversa no WhatsApp para enviar o link.');
+    } else {
+      const copied = navigator.clipboard?.writeText(url);
+      window.open(instagram, '_blank', 'noopener,noreferrer');
+      try {
+        if (copied) {
+          await copied;
+          shareNote('Link copiado. Cole-o na conversa do Instagram.');
+        } else {
+          input.select();
+          shareNote('Copie o endereço do campo e cole-o no Instagram.');
+        }
+      } catch {
+        input.select();
+        shareNote('Copie o endereço do campo e cole-o no Instagram.');
+      }
+    }
+    return;
+  }
+  if (shareFile && navigator.canShare?.({files: [shareFile]})) {
+    try {
+      shareNote('Selecione ' + platform + ' no menu de compartilhamento do aparelho.');
+      await navigator.share({files: [shareFile]});
+      return;
+    } catch (error) {
+      if (error.name === 'AbortError') return;
+    }
+  }
+  if (!whatsapp) {
+    shareNote('Para enviar pelo Instagram, baixe o HTML, coloque-o online e cole aqui o link do arquivo.');
+    input.focus();
+    return;
+  }
+  if (!shareFile) {
+    shareNote('Aguarde o HTML ficar pronto para anexar ou cole um link da playlist.');
+    return;
+  }
+  downloadPlaylist(shareFile);
+  window.open('https://wa.me/?text=' + encodeURIComponent(name), '_blank', 'noopener,noreferrer');
+  shareNote('Abra a conversa e anexe o HTML baixado como documento.');
+}
+
+$('share-close').onclick = () => shareMenu.close();
+shareMenu.onclose = () => {
+  shareRevision++;
+  shareFile = undefined;
+};
+$('share-download').onclick = () => {
+  if (!shareFile) return;
+  downloadPlaylist(shareFile);
+  shareNote('Abra o HTML baixado para ouvir offline ou envie o arquivo.');
+};
+$('share-whatsapp').onclick = () => shareVia('WhatsApp');
+$('share-instagram').onclick = () => shareVia('Instagram');
 $('add').onclick = () => requireMusicCode(() => $('files').click());
 $('files').onchange = event => { openMusic(event.target.files); event.target.value = ''; };
 $('folder').onclick = () => requireMusicCode(() => $('folder-files').click());
@@ -585,7 +692,7 @@ $('select-all').onchange = event => {
 };
 $('add-selection').onclick = () => addMarked();
 $('new-selection').onclick = () => addMarked(true);
-$('save').onclick = exportPlaylist;
+$('save').onclick = openShareMenu;
 $('prev').onclick = () => advance(-1);
 $('next').onclick = () => advance(1);
 audio.ontimeupdate = () => {
@@ -697,6 +804,7 @@ startLibrary();
 </script>
 </body>
 </html>
+
 
 
 
